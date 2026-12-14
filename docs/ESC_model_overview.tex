@@ -1,0 +1,560 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\title{ESC and MYSTAT Overview}
+\author{Owen Stayton}
+\date{June 2026}
+
+\begin{document}
+\maketitle
+
+\section{Preface}
+
+This paper was originally drafted in the Summer of 2026. It's original purpose was twofold: give a user's guide for using the MYSTAT to parameterize the ESC model, and to give an overview of the mechanics of the ESC model. The MYSTAT software is now very different than what it was in June 2026, so the paper now only fufills it's later purpose. 
+
+The code below is now part of MYSTATLab. The file names in Section 4 (ocv.py, funcs.py, models.py, dyn\_model.py) are those of the esctoolbox-python repository on GitHub, from which the code was adapted(excluding the terminal prediction code).
+
+\section{Introduction}
+
+The purpose of this paper is twofold. First, it gives the reader a basic
+understanding of the MYSTAT custom software. Second, it gives a broad overview
+of the ESC model: how to use the MYSTAT to gather ESC testing data, and how to
+use the model to explain and predict battery behavior.
+\\
+
+Section 2 covers the mathematical treatment of the variables and parameters in
+the ESC model. This section does not provide a full briefing of the underlying
+math used in the Python scripts; its main purpose is to build the reader's
+conceptual understanding of the structure of the ESC model.
+\\
+
+Section 3 covers the necessary steps to run an OCV or dynamic test, as well as
+how to use the custom MYSTAT software. There are 8 custom modes you can
+configure for MYSTAT testing, and each can be easily parameterized for most
+standard battery tests.
+\\
+
+Section 4 briefly covers how to run the ESC Python scripts and how to set up the
+final model. Using the model for prediction is the least explored part of my
+research; this paper only lays the groundwork for the extensive data modeling
+that the ESC model allows. How accurate the ESC model is, and how to best apply
+it, is beyond the scope of this paper.
+
+\section{Overview of the Model}
+
+\subsection{Coulombic Efficiency at $T_{\text{ref}}$}
+
+Coulombic efficiency (CE) is a measure of how efficient the cell is at
+charging with respect to discharge. CE is calculated as this ratio
+because typical convention treats discharge as lossless. Lithium-ion
+cells have a CE of around $99\%$, which makes them highly desirable for
+commercial uses. In this model, CE is calculated from the charge and
+discharge capacities at some reference temperature $T_{\text{ref}}$. In
+the literature, $T_{\text{ref}}$ is $25^{\circ}\mathrm{C}$, so going
+forward $T_{\text{ref}} = 25^{\circ}\mathrm{C}$.
+
+\[\sum_{i=1}^{4} A^{\text{dis}}_{i} = \eta_{25}\sum_{i=1}^{4} A^{\text{chg}}_{i}\]
+\[\eta_{25}=\frac{\sum_{i=1}^{4} A^{\text{dis}}_{i}}{\sum_{i=1}^{4} A^{\text{chg}}_{i}}\]
+
+After careful inspection of the equations above, it should become clear
+that all four scripts have to be tested at $T_{\text{ref}}$ in order to
+calculate $\eta_{25}$. We will calculate $\eta(T)$ when temperature is
+changed in section 2.3.
+
+\subsection{Total Capacity}
+
+Total capacity measures the total charge, or Ampere-hours, that a cell
+can produce under normal conditions. In this model, capacity is
+normalized with respect to our $T_{\text{ref}}$. It is important that
+the $v_{min}$ and $v_{max}$ are consistent across the test to have an
+accurate capacity.
+
+\[Q_{25}= A^{dis}_1+A^{dis}_2-\eta_{25}(A^{chg}_1+A^{chg}_2)\]
+
+\subsection{Coulombic Efficiency at Other Temperatures}
+
+CE changes with respect to temperature. Because scripts one and three
+change temperature, we need to know their CE with respect to our
+normalized CE, $\eta_{25}$.
+
+\[\sum_{i=1}^{4} A^{\text{dis}}_{i} = \eta_{25}(A^{chg}_{2}+A^{chg}_{4})+\eta(T)(A^{chg}_{1}+A^{chg}_{3})\]
+\[\eta(T) = \frac{\sum_{i=1}^{4} A^{\text{dis}}_{i}- \eta_{25}(A^{chg}_{2}+A^{chg}_{4}) }{A^{chg}_{1}+A^{chg}_{3}}\]
+
+\subsection{Ohmic Resistance}
+
+Ohmic Resistance is when the voltage drops, or rises, when suddenly
+put under a load. Using the ESC model, this can be conceptualized as a
+sum of resistors in series.
+
+\[v(j) = \text{OCV($z(j)$)} - i(j)R_0, \qquad R_0 = \sum_{k=1}^{n} R_{k}\]
+
+It should be clear that:
+\[\begin{cases}
+    v(j)<\text{OCV} & \text{if }i(j)>0 \\
+    v(j)>\text{OCV} & \text{if } i(j)<0
+\end{cases}\]
+
+This means that once a load is put on the cell, the terminal voltage
+will change, which makes it important to measure $R_0$ to gain a more
+accurate modeling of the OCV. In this model, it is done by first
+calculating the difference of the voltage at the beginning and end of
+the $C/30$ step in scripts one and three.
+
+\[\Delta v_{100\%}^1 = v(j_1-1) - v(j_1) \ \ \ \ \Delta v_{100\%}^3 = v(j_N)- v(j_N+1)\]
+\[\Delta v_{0\%}^1 = v(j_N+1) - v(j_N) \ \ \ \ \Delta v_{0\%}^3 = v(j_1) - v(j_1-1)\]
+
+The program then finds the minimum value of the voltage drop at both 0\%
+and 100\% SOC but specific to charge and discharge.
+
+Each of the four voltage drops is bounded by twice its partner from the
+opposite sweep. Since the charge and discharge steps should experience a comparable resistance at a similar SOC,
+capping each value against twice the other safeguards the model from using a noisy ohmic drop.
+
+\[\Delta v_1^D = \min\!\left(\Delta v_{100\%}^{1},\, 2\Delta v_{100\%}^{3}\right)
+\quad
+\Delta v_2^D = \min\!\left(\Delta v_{0\%}^{1},\, 2\Delta v_{0\%}^{3}\right)\]
+\[\Delta v_1^C = \min\!\left(\Delta v_{100\%}^{3},\, 2\Delta v_{100\%}^{1}\right)
+\quad
+\Delta v_2^C = \min\!\left(\Delta v_{0\%}^{3},\, 2\Delta v_{0\%}^{1}\right)\]
+
+Then we normalize all voltage values to account for polarization. The
+correction is interpolated using $\beta$, which ranges from
+0 at the start of the step to 1 at the end. This way, the $0\%$ and
+$100\%$ SOC corrections are applied cumulatively across the range.
+
+\[v^D_{new}(j) = v^D(j) + [\Delta v_1^D + (\Delta v_2^D-\Delta v_1^D)\beta]\]
+\[v^C_{new}(j) = v^C(j) - [\Delta v_1^C + (\Delta v_2^C-\Delta v_1^C)\beta]\]
+
+\subsection{State of Charge (SOC)}
+
+The State of Charge is the measure of how much capacity is usable in the
+battery. SOC is typically measured from 0\%--100\%. In this model, SOC is
+normalized with respect to our normalized capacity, $Q_{25}$, for the
+C/30 charge and discharge steps. This allows us to assign an SOC to
+every measured voltage to then calculate the OCV curve in section 2.6.
+
+\[z^D(j) = 1- \frac{A^1_{dis}(j)}{Q_{25}} \ \ \ \ \text{Represents an SOC of 100\% when $j = 1$}\]
+\[z^C(j) = \frac{A^3_{chg}(j)}{Q_{25}} \ \ \ \ \text{Represents an SOC of 0\% when $j = 1$}\]
+
+\subsection{OCV Charge Curve}
+
+In this model, we find the OCV curve is treated as somewhere in between
+the C/30 charge and discharge curves. This pocket space between the
+charge and discharge curves can be broadly attributed to polarization
+and hysteresis. In our case, we have already taken into account
+polarization, so the calculation below is to mitigate hysteresis. In
+order to find the OCV curve, we first find the difference of our voltage
+when SOC is 50\%. We then create two different functions of voltage where
+$z>50\%$ and $z<50\%$ then interpolate between them so they can meet in
+the middle.
+
+\[\Delta V_{50} = v^C_{new}(z=50\%) -v^D_{new}(z=50\%)\]
+
+\[OCV_{raw}(z) =\begin{cases}
+    v^C_{new}(j) - z(j)\Delta V_{50} & \text{if } z < 50\% \\
+    v^D_{new}(j) + (1 - z(j))\Delta V_{50} & \text{if } z > 50\%
+\end{cases}\]
+
+Due to the nature of this model, as $z(j)$ increases or
+decreases (depending on the SOC), the discrepancy of the OCV and
+charge/discharge curves will decrease. This allows us to have a smooth,
+but a more accurate, transition from the starting to ending voltages.
+
+From here, we then use the least-squares calculation to find an accurate
+value of OCV in terms of SOC and Temperature.
+
+\[OCV(z,T) = OCV_{0}(z) + T * OCV_{rel}(z)\]
+
+\subsection{Dynamic Model}
+
+The dynamic modeling gives more detail and predictive power to our ESC
+model. Below is the final equation we use to predict our terminal
+voltage.
+
+\[v(t) = OCV(z,T) -i(t)R_0-\sum_j R_ji_{R_j}(t) + Mh(t) + M_0s(t)\]
+
+With the dynamic model, we can add RC pairs and hysteresis parameters to
+better understand and predict battery behavior. Some of the math that is
+used to calculate the dynamic model is too complex to fit the
+educational purpose of this document. If the reader wants to learn more
+about the numerical process, I would encourage them to look at the
+reference material in the code and Dr.\ Plett's lecture notes.
+
+\subsection{R-C Pairs}
+
+The resistor-capacitor pairs in our ESC model allow us to explain why
+battery voltage will change even when current is zero and SOC remains
+constant. In order to find the R-C voltage, we use a standard first
+order ODE to model current of RC-pairs:
+
+\[\frac{di_{R_j}(t)}{dt} = \frac{1}{C_jR_j}(i(t)-i_{R_j}(t))\]
+
+Then discretize it to:
+
+\[i_{R_j}[k+1] = \alpha_j i_{R_j}[k] + (1-\alpha_j)i[k] \qquad \alpha_j = e^{-\Delta t/\tau_j} \qquad \tau_j = \frac{-\Delta t}{\ln(\alpha_j)}\]
+
+Where $\alpha_j$ is treated as an interpolation function.\\
+The math used from here on to calculate our RC parameters $\tau_j$ and
+$R_j$ are not explicated here due to the complexity of the calculations.
+From calculating $\tau_j$ \& $\space R_j$, we can understand the dynamic
+nature of our batteries and further engineer them to better suit our
+applications.
+
+\subsection{Dynamic Hysteresis}
+
+Hysteresis affects the battery terminal voltage as a function of SOC. In
+comparison to R-C pairs, hysteresis is not dependent on time so doesn't
+create a relaxation effect when a load is taken off the battery.
+Hysteresis can cause discrepancy between OCV and terminal voltage, even
+if the battery hasn't been used for a while. This happens because
+hysteresis simplifies the modeling of the underlying physics of path
+dependency of ion flow throughout charge and discharge.\\
+This makes it necessary to have a state equation that (very simply)
+describes the direction of SOC within the tested use of the battery to
+create a charge-discharge history. We solve the following ODE to track
+our state function, $h(t)$.
+
+\[\frac{dh(t)}{dt} = \gamma |\dot z|(M(\dot z, z) -h(\dot z, t))\]
+
+Where $M(\dot z, z)$ is the maximum hysteresis at
+some SOC, and $\gamma|\dot z|$ allows us to scale the
+hysteresis appropriately.\\
+Once solved and discretized, this DE gives you an exponentially decaying
+solution like below:
+
+\[h[k] = \exp\!\left(-\left|\frac{\gamma \eta\, i[k-1]\,\Delta t}{3600\,Q}\right|\right)h[k-1]
+       - \left[1-\exp\!\left(-\left|\frac{\gamma \eta\, i[k-1]\,\Delta t}{3600\,Q}\right|\right)\right]\text{sgn}(i[k-1])\]
+
+The model then uses a regression process to find the parameters $\gamma$
+\& $M$.
+
+\subsection{Instantaneous Hysteresis}
+
+In the above section, hysteresis was modeled using an exponentially
+decaying ODE. This is useful for capturing hysteresis during
+charge-discharge cycles, but doesn't track the instantaneous change of
+ion-diffusion when the magnitude of current is flipped. We use the
+equation below to track instantaneous hysteresis:
+\[s(t) = \text{sgn}(i(k))\]
+
+The model then uses a regression process to find the parameter $M_0$.
+
+\section{Testing}
+
+\subsection{OCV Test}
+
+\subsubsection{Necessary Steps}
+
+The following outlines the steps necessary to compute an OCV model using
+the python scripts. These steps are not a recommendation for computing
+an accurate OCV, that will be discussed later in the section.
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\multicolumn{2}{@{}l}{\textbf{Script 1 ($T_{\text{test}}$)}} \\
+\midrule
+Step 1 & Rest at $v_{\max}$ (any duration) \\
+Step 2 & $C/N$ discharge to $v_{\min}$ \\
+Step 3 & Rest at $v_{\min}$ (any duration) \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Script 2 ($T_{\text{ref}}$)}} \\
+\midrule
+Step 1 & Rest at $v_{\min}$ (any duration) \\
+Step 2 & $C/M$ discharge to $v_{\min}$ \\
+Step 3 & Rest at $v_{\min}$ (any duration) \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Script 3 ($T_{\text{test}}$)}} \\
+\midrule
+Step 1 & Rest at $v_{\min}$ (any duration) \\
+Step 2 & $C/N$ charge to $v_{\max}$ \\
+Step 3 & Rest at $v_{\max}$ (any duration) \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Script 4 ($T_{\text{ref}}$)}} \\
+\midrule
+Step 1 & Rest at $v_{\max}$ (any duration) \\
+Step 2 & $C/M$ charge to $v_{\max}$ \\
+Step 3 & Rest at $v_{\max}$ (any duration) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsubsection{Modeling an Accurate OCV}
+
+Here are three guidelines for modeling an accurate OCV:
+
+\begin{enumerate}
+\item Keep the charge/discharge rate low
+\item Mitigate R--C effects
+\item Mitigate hysteresis effects
+\end{enumerate}
+
+Let us go over the first recommendation. The charge and discharge rates
+should be less than or equal to $C/30$. The reason for this is to keep
+the cell as close to equilibrium as possible. Keeping the cell in
+``equilibrium'' encapsulates a great deal of physics, but for the purposes
+of our computation, it keeps the internal resistance low, renders
+thermal effects negligible, and increases data resolution for a more
+holistic model. These tests take quite a long time, so it is important
+to balance accuracy against labor and time resources when deciding on a
+charge and discharge rate.\\
+
+For the second recommendation, R--C effects become apparent if the rest
+time is too short or if the charge/discharge rate is too high. Since
+R--C effects are a function of time, one of the most effective remedies
+for mitigating them is to let the cell rest.\\
+
+For the third recommendation, hysteresis will inevitably develop, so it
+is important that scripts 2 and 4 are set up to mitigate it as much as
+possible. This can be done using the Auto-I V-Hold or Dither settings to
+perturb the electrochemical pathways, relaxing the cell to a cleaner
+endpoint so that the OCV readings taken during scripts 1 and 3 are
+better conditioned across the cycle.\\ 
+
+Again, I want to reiterate the steps listed in 3.3.1 are the steps
+needed, in sequence, in order to run the python scripts. It is
+\textbf{NECESSARY} to add steps in scripts 2 \& 4 to reduce R-C and hysteresis
+effects in battery.
+
+\subsection{Dynamic Test}
+
+\subsubsection{Necessary Steps}
+
+The following outlines the steps necessary to compute the Dynamic model
+using the python scripts. These steps are not a recommendation for
+computing an accurate Dynamic model, that will be discussed later in the
+section.
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\multicolumn{2}{@{}l}{\textbf{Script 1 ($T_{\text{test}}$)}} \\
+\midrule
+Step 1 & Rest at $v_{\max}$ \\
+Step 2 & $C/N$ discharge to ${\sim}X\%$ SOC \\
+Step 3 & Run the dynamic profile until ${\sim}Y\%$ SOC (voltage cutoff at $v_{\min}$) \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Script 2 ($T_{\text{ref}}$)}} \\
+\midrule
+Step 1 & Rest at $v_{\min}$ \\
+Step 2 & $C/M$ discharge to $v_{\min}$ \\
+Step 3 & Rest at $v_{\min}$ \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Script 3 ($T_{\text{ref}}$)}} \\
+\midrule
+Step 1 & Rest at $v_{\min}$ \\
+Step 2 & $C/M$ charge to $v_{\max}$ \\
+Step 3 & Rest at $v_{\max}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Running the Model}
+
+This section goes over how to use the Python scripts for the OCV and
+dynamic test data. Both Python scripts assume each script is a different
+cycle in the MYSTAT loader, and hence has a separate CSV file.
+
+\subsection{How to Set Up the OCV Model}
+
+First, put ``ocv.py'', ``funcs.py'', and ``models.py'' in one folder, then in
+the subfolder ``ocv\_data'' place your OCV script data. Then change the
+``ocv.py'' file based on your parameters and CSV file names.
+
+\begin{lstlisting}[frame=single, linewidth=13.5cm]
+temps = np.array([25, 20])        
+minV, maxV = 3.60, 3.90          
+SOC = np.arange(0, 1 + 0.005, 0.005).round(decimals=3)
+eta = np.zeros(len(temps))
+Q   = np.zeros(len(temps))
+data = np.zeros(len(temps), dtype=object)
+campaign_files = {
+    25: ['S1',
+         'S2',
+         'S3',
+         'S4'],
+    20: ['S1',
+         'S2',
+         'S3',
+         'S4'],
+}
+for idx, T in enumerate(temps):
+    files = [Path('./ocv_data') / f for f in campaign_files[int(T)]]
+    data[idx] = BatteryData(files)
+filedata = np.zeros(len(temps), dtype=object)
+\end{lstlisting}
+
+Then open a Jupyter Notebook inside your folder and run the commands
+below.
+
+\begin{lstlisting}[frame=single]
+%matplotlib inline
+%run ocv.py
+\end{lstlisting}
+
+Once run, the code will output $\eta$ \& $Q$ for each temperature.
+Remember, in order to run the code you must have more than one
+temperature, and one of the temperatures must be $25^\circ\text{C}$.
+
+\subsubsection{Variables}
+
+Here is a list of the other variables you can pull from the model.
+
+\begin{center}
+\begin{tabular}{@{}L{0.28\textwidth} L{0.60\textwidth}@{}}
+\toprule
+\textbf{Parameter} & \textbf{Description} \\
+\midrule
+\textbf{OCV0}   & OCV interpolated to when $T = 0^\circ\text{C}$ \\
+\textbf{OCVrel} & The amount the OCV changes with temperature change \\
+\textbf{SOC}    & State of charge \\
+\textbf{OCV}    & Open-circuit voltage \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{How to Set Up the Dynamic Model}
+
+Similar to running the OCV test, put ``funcs.py'', ``models.py'',
+``dyn\_model.py'', and ``modelocv.json'' in the same folder. In a subfolder
+called ``dyn\_data'', put your dynamic test data.\\
+Then change ``models.py'' to fit the naming conventions of the MYSTAT.
+
+\begin{lstlisting}[frame=single, linewidth=15.3cm]
+def __init__(self, csvfile):
+        df = pd.read_csv(csvfile, encoding='latin-1')
+        time    = df['Test_Time(s)'].values.astype(float)
+        step    = df['Step_Index'].values
+        current = -df['Current(mA)'].values.astype(float) / 1000.0  
+        voltage = df['Voltage(V)'].values.astype(float)
+        chgAh   = df['Charge_Capacity(Ah)'].values.astype(float)
+        disAh   = df['Discharge_Capacity(Ah)'].values.astype(float)
+        tu = np.arange(time[0], time[-1], 1.0)
+        current = np.interp(tu, time, current)
+        voltage = np.interp(tu, time, voltage)
+        chgAh   = np.interp(tu, time, chgAh)
+        disAh   = np.interp(tu, time, disAh)
+        step    = np.interp(tu, time, step.astype(float)).round().astype(int)
+        time    = tu
+        self.time = time
+        self.step = step
+        self.current = current
+        self.voltage = voltage
+        self.chgAh = chgAh
+        self.disAh = disAh
+\end{lstlisting}
+
+Now change ``dyn\_model.py'' based on your parameters and CSV file names.
+
+\begin{lstlisting}[frame=single, linewidth=15.3cm]
+numpoles = 3    # number of resistor-capacitor pairs 
+temps = [25]        
+doHyst = 1      # 1 = find M, M0, G params; 0 = force hysteresis params to 0
+modelocv = ModelOcv.load(Path('./modelocv.json'))
+campaign_files = {
+    25: ['S1',
+         'S2',
+         'S3'],
+}
+data = np.zeros(len(temps), dtype=object)
+print('Load files')
+for idx, temp in enumerate(temps):
+    files = [Path('./dyn_data') / f for f in campaign_files[int(temp)]]
+    data[idx] = DataModel(temp, files)
+    print(*files, sep='\n')
+\end{lstlisting}
+
+Then open a Jupyter Notebook and run the following commands.
+
+\begin{lstlisting}[frame=single]
+%matplotlib inline
+%run dyn_model.py
+\end{lstlisting}
+
+\subsubsection{Variables}
+
+Here is a list of the other variables you can pull from the model.
+
+\begin{center}
+\begin{tabular}{@{}L{0.28\textwidth} L{0.55\textwidth}@{}}
+\toprule
+\textbf{Parameter} & \textbf{Description} \\
+\midrule
+\textbf{temps}    & Temperatures \\
+\textbf{QParam}   & Capacity per temperature \\
+\textbf{etaParam} & Coulombic efficiency per temperature \\
+\textbf{R0Param}  & Ohmic resistance \\
+\textbf{RParam}   & R--C branch resistances \\
+\textbf{RCParam}  & R--C time constants \\
+\textbf{GParam}   & Hysteresis rate $\gamma$ \\
+\textbf{MParam}   & Dynamic hysteresis constant \\
+\textbf{M0Param}  & Instantaneous hysteresis constant \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Final Model}
+Recall that the equation below is our final model, which can be used to predict terminal voltage.
+\[v(t) = OCV(z,T) - i(t)R_0 - \sum_j R_j i_{R_j}(t) + Mh(t) + M_0 s(t)\]
+
+We can reconstruct this model in a Jupyter Notebook and simulate different current profiles to validate it. It is important to remember that the dynamic test is meant to fit the respective variables to the battery's use case. The model cannot accurately predict terminal voltage under a load that is significantly different than the one your dynamic test is based on.
+
+
+\begin{lstlisting}[frame=single]
+mo  = ModelOcv.load('modelocv.json')
+dyn = json.load(open('modeldyn.json'))
+i_temp = 0                                  # index of the temperature you want
+Q    = dyn['QParam'][i_temp]
+eta  = dyn['etaParam'][i_temp]
+R0   = dyn['R0Param'][i_temp]
+R    = np.array(dyn['RParam'][i_temp])     
+tau  = np.array(dyn['RCParam'][i_temp])     
+G    = dyn['GParam'][i_temp]
+M    = dyn['MParam'][i_temp]
+M0   = dyn['M0Param'][i_temp]
+T    = 25.0                                 
+dt   = 1.0                                  # sample period (s)
+
+ik = np.array(...)                          # current profile
+N  = len(ik)
+
+etaik = ik.copy()                           #columbic efficency
+etaik[etaik < 0] *= eta          
+
+# SOC
+z = np.zeros(N); z[0] = 1.0
+for k in range(1, N):
+    z[k] = z[k-1] - etaik[k-1]*dt/(3600*Q)
+
+iR = np.zeros((N, len(tau)))
+alpha = np.exp(-dt/tau)
+for j in range(len(tau)):
+    for k in range(1, N):
+        iR[k,j] = alpha[j]*iR[k-1,j] + (1-alpha[j])*etaik[k-1]   
+
+h = np.zeros(N); s = np.zeros(N)
+for k in range(1, N):
+    fac  = np.exp(-abs(G*etaik[k-1]*dt/(3600*Q)))
+    h[k] = fac*h[k-1] - (1-fac)*np.sign(ik[k-1])
+    s[k] = s[k-1] if abs(ik[k]) < Q/100 else np.sign(ik[k])
+
+ocv = OCVfromSOCtemp(z, T, mo)
+v_pred = ocv - R0*etaik - iR@R + M*h + M0*s     
+\end{lstlisting}
+
+\end{document}
