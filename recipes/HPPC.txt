@@ -1,0 +1,17 @@
+script "HPPC"
+interval 1 s
+post summary, pulse
+
+cycle "Full charge"
+  charge at C/5 until vmax
+  hold vmax until charge current falls below C/50
+  rest 1 h
+for each soc in 90, 80, 70, 60, 50, 40, 30, 20, 10
+  cycle "HPPC {soc}pct"
+    discharge at C/3 for 18 min
+    rest 1 h
+    discharge at 1C for 10 s, label "dis pulse {soc}"
+    rest 40 s
+    charge at 0.75C for 10 s, label "chg pulse {soc}"
+    rest 40 s
+end

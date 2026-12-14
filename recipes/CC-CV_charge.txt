@@ -1,0 +1,7 @@
+script "CC-CV charge"
+post none
+
+cycle "Charge"
+  charge at C/5 until vmax
+  hold vmax until charge current falls below C/50
+  rest 30 min

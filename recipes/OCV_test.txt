@@ -1,0 +1,22 @@
+script "OCV test"
+temps 25 C / 25 C
+post esc, summary
+
+# Plett's four-script OCV test; the cell starts full (after a CC-CV charge)
+cycle "OCV S1"
+  rest 2 h
+  discharge at C/30 until vmin
+  rest 2 h
+cycle "OCV S2"
+  rest 2 h
+  discharge at C/30 until vmin
+  rest 2 h
+cycle "OCV S3"
+  rest 2 h
+  charge at C/30 until vmax
+  rest 2 h
+cycle "OCV S4"
+  rest 2 h
+  charge at C/30 until vmax
+  hold vmax until charge current falls below C/100
+  rest 2 h

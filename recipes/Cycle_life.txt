@@ -1,0 +1,25 @@
+script "Cycle life"
+post summary, dqdv, dvdq, relaxation, accuracy
+
+# Starts empty. A slow check-up before and after the cycling: capacity lost,
+# and how dQ/dV changed.
+cycle "Checkup start"
+  charge at C/10 until vmax
+  hold vmax until charge current falls below C/20, or after 2 h
+  rest 30 min
+  discharge at C/10 until vmin
+  rest 30 min
+repeat 48 times
+  cycle "1C {n}"
+    charge at 1C until vmax
+    hold vmax until charge current falls below C/20, or after 2 h
+    rest 10 min
+    discharge at 1C until vmin
+    rest 10 min
+end
+cycle "Checkup end"
+  charge at C/10 until vmax
+  hold vmax until charge current falls below C/20, or after 2 h
+  rest 30 min
+  discharge at C/10 until vmin
+  rest 30 min

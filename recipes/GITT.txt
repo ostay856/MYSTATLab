@@ -1,0 +1,9 @@
+script "GITT"
+post gitt, relaxation
+
+# Starts full
+cycle "GITT"
+  repeat 12 times
+    discharge at C/10 for 2 h, or after 10% of Q passed, or below vmin then end cycle, label "pulse {n}"
+    open circuit for 4 h, or when settled below 1 mV/h over 10 min
+  end

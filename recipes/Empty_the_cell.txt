@@ -1,0 +1,8 @@
+script "Empty the cell"
+post none
+
+# Brings the cell to a known empty state before a test that starts empty
+cycle "Empty"
+  discharge at C/5 until vmin
+  hold vmin until discharge current falls below C/20, or after 2 h
+  rest 30 min

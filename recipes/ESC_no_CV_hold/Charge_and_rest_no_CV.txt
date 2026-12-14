@@ -1,0 +1,11 @@
+script "Charge and rest (no CV hold)"
+post none
+
+# Charges the cell with no constant-voltage hold and leaves it resting.
+# Not needed before "OCV test (no CV hold)": that test's prep cycle empties
+# and recharges the cell itself, so it can start from any charge.
+cycle "Charge"
+  charge at C/5 until vmax
+  rest 30 min
+  charge at C/30 until vmax
+  rest 2 h

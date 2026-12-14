@@ -1,0 +1,17 @@
+script "Rate test"
+post summary, rate, relaxation, accuracy
+
+# Starts empty (run "Empty the cell" first). Every cycle: the same CC-CV
+# charge at C/2, a discharge at the sweep's rate, then a hold at vmin so the
+# next cycle starts from the same empty state.
+repeat 2 times
+  for each rate in 0.5C, 0.75C, 1C, 2C
+    cycle "Sweep {n} {rate}"
+      charge at C/2 until vmax
+      hold vmax until charge current falls below C/20, or after 2 h
+      rest 10 min
+      discharge at {rate} until vmin
+      hold vmin until discharge current falls below C/20, or after 2 h
+      rest 10 min
+  end
+end

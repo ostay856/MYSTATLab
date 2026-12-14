@@ -1,0 +1,22 @@
+script "Mode tour"
+interval 1 s
+post accuracy
+
+# All nine step modes, for one figure. Starts at any charge: the first two
+# steps bring the cell to mid-voltage from above or below (the one that is
+# not needed ends at once).
+# Voltages and C-rates come from the cell, except the waveform's values,
+# which are in mA: scale them to your cell (here about C/5 for 50 mAh).
+cycle "Mode tour"
+  charge at C/2 until {vmin + 0.5*(vmax - vmin)} V
+  discharge at C/2 until {vmin + 0.5*(vmax - vmin)} V
+  open circuit for 10 min
+  discharge at C/5 for 5 min
+  hold {vmin + 0.5*(vmax - vmin)} V for 5 min
+  dither around {vmin + 0.5*(vmax - vmin)} V by 10 mV for 2 min
+  charge at C/5 until {vmin + 0.55*(vmax - vmin)} V
+  hold {vmin + 0.55*(vmax - vmin)} V until charge current falls below C/50, or after 15 min
+  auto-hold {vmin + 0.5*(vmax - vmin)} V for 10 min, current between -C/5 and C/5
+  play current profile UDDS every 1 s, peak C/2, until vmin, loop 1 times
+  play current waveform values [10, 0, -10, 0, 5, 0, -5, 0] mA every 30 s, stop below vmin, stop above vmax
+  rest 5 min

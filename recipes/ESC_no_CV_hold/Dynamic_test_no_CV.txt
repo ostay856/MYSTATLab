@@ -1,0 +1,54 @@
+script "Dynamic test (no CV hold)"
+temps 25 C / 25 C
+interval 1 s
+post esc with hysteresis, 3 poles
+
+# Plett's three-script dynamic test with no constant-voltage holds. S2 and S3
+# end with the same empty- and full-cell finishes as "OCV test (no CV hold)",
+# so S1 starts at the OCV model's 100 % SOC and S3 returns the cell there.
+# Starts: full, straight after "OCV test (no CV hold)" (it ends full). Run on
+# its own, put that test's "OCV prep" cycle in front of S1.
+
+cycle "Dynamic S1"
+  rest 1 h
+  discharge at 1C for 6 min
+  play current profile UDDS every 1 s, peak C/2, until vmin, or after 70% of Q passed
+
+cycle "Dynamic S2"
+  rest 1 h
+  discharge at C/30 until vmin
+  rest 2 h
+  # empty-cell finish: the same pulses, then a C/100 taper that sets 0 % SOC
+  rest 2 h
+  charge at C/20 for 12 min
+  discharge at C/20 for 12 min
+  charge at C/40 for 12 min
+  discharge at C/40 for 12 min
+  charge at C/80 for 12 min
+  discharge at C/80 for 12 min
+  charge at C/160 for 12 min
+  discharge at C/160 for 12 min
+  rest 30 min
+  discharge at C/100 until vmin
+  rest 2 h
+
+cycle "Dynamic S3"
+  rest 1 h
+  charge at C/3 until vmax
+  rest 30 min
+  charge at C/30 until vmax
+  rest 2 h
+  # full-cell finish: shrinking +/- pulses (net charge zero) to wash out
+  # hysteresis, then a C/100 taper that sets 100 % SOC
+  rest 2 h
+  discharge at C/20 for 12 min
+  charge at C/20 for 12 min
+  discharge at C/40 for 12 min
+  charge at C/40 for 12 min
+  discharge at C/80 for 12 min
+  charge at C/80 for 12 min
+  discharge at C/160 for 12 min
+  charge at C/160 for 12 min
+  rest 30 min
+  charge at C/100 until vmax
+  rest 2 h

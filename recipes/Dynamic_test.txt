@@ -1,0 +1,19 @@
+script "Dynamic test"
+temps 25 C / 25 C
+interval 1 s
+post esc with hysteresis, 2 poles
+
+# Plett's three-script dynamic test; the cell starts full
+cycle "Dynamic S1"
+  rest 1 h
+  discharge at 1C for 6 min
+  play current profile UDDS every 1 s, peak C/2, until vmin, or after 70% of Q passed
+cycle "Dynamic S2"
+  rest 1 h
+  discharge at C/30 until vmin
+  rest 1 h
+cycle "Dynamic S3"
+  rest 1 h
+  charge at C/3 until vmax
+  hold vmax until charge current falls below C/100
+  rest 1 h

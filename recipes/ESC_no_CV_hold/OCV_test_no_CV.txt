@@ -1,0 +1,71 @@
+script "OCV test (no CV hold)"
+temps 25 C / 25 C
+interval 1 s
+post esc, summary
+
+# Plett's four-script OCV test with no constant-voltage holds.
+# eta = (charge out) / (charge in) over S1-S4, so it is right only if S4 leaves
+# the cell exactly as S1 found it. "OCV prep" therefore reaches full the same
+# way S3 + S4 do: a full C/30 charge from empty, then the full-cell finish.
+# Starts: any charge. Run "Dynamic test (no CV hold)" straight after it.
+
+cycle "OCV prep"
+  discharge at C/5 until vmin
+  rest 30 min
+  charge at C/30 until vmax
+  rest 2 h
+  # full-cell finish: shrinking +/- pulses (net charge zero) to wash out
+  # hysteresis, then a C/100 taper that sets 100 % SOC
+  rest 2 h
+  discharge at C/20 for 12 min
+  charge at C/20 for 12 min
+  discharge at C/40 for 12 min
+  charge at C/40 for 12 min
+  discharge at C/80 for 12 min
+  charge at C/80 for 12 min
+  discharge at C/160 for 12 min
+  charge at C/160 for 12 min
+  rest 30 min
+  charge at C/100 until vmax
+  rest 2 h
+
+cycle "OCV S1"
+  rest 2 h
+  discharge at C/30 until vmin
+  rest 2 h
+
+cycle "OCV S2"
+  # empty-cell finish: the same pulses, then a C/100 taper that sets 0 % SOC
+  rest 2 h
+  charge at C/20 for 12 min
+  discharge at C/20 for 12 min
+  charge at C/40 for 12 min
+  discharge at C/40 for 12 min
+  charge at C/80 for 12 min
+  discharge at C/80 for 12 min
+  charge at C/160 for 12 min
+  discharge at C/160 for 12 min
+  rest 30 min
+  discharge at C/100 until vmin
+  rest 2 h
+
+cycle "OCV S3"
+  rest 2 h
+  charge at C/30 until vmax
+  rest 2 h
+
+cycle "OCV S4"
+  # full-cell finish: shrinking +/- pulses (net charge zero) to wash out
+  # hysteresis, then a C/100 taper that sets 100 % SOC
+  rest 2 h
+  discharge at C/20 for 12 min
+  charge at C/20 for 12 min
+  discharge at C/40 for 12 min
+  charge at C/40 for 12 min
+  discharge at C/80 for 12 min
+  charge at C/80 for 12 min
+  discharge at C/160 for 12 min
+  charge at C/160 for 12 min
+  rest 30 min
+  charge at C/100 until vmax
+  rest 2 h
